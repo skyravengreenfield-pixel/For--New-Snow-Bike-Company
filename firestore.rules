@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    function isEmployee() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/employees/$(request.auth.uid));
+    }
+    
+    // USERS
+    match /users/{userId} {
+      // Users can read their own data, admins can read all
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own account
+      allow create: if isOwner(userId);
+      
+      // Users can update their own data, admins can update all
+      allow update: if isOwner(userId) || isAdmin();
+      
+      // Only admins can delete
+      allow delete: if isAdmin();
+    }
+    
+    // EMPLOYEES
+    match /employees/{employeeId} {
+      // Admins and employees can read
+      allow read: if isAdmin() || isEmployee();
+      
+      // Only admins can create, update, delete
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // BOOKINGS
+    match /bookings/{bookingId} {
+      // Users can read their own bookings, admins/employees can read all
+      allow read: if isAuthenticated() && 
+                     (resource.data.userId == request.auth.uid || 
+                      isAdmin() || 
+                      isEmployee());
+      
+      // Authenticated users can create bookings
+      allow create: if isAuthenticated();
+      
+      // Users can update their own bookings, admins/employees can update all
+      allow update: if isAuthenticated() && 
+                       (resource.data.userId == request.auth.uid || 
+                        isAdmin() || 
+                        isEmployee());
+      
+      // Only admins can delete
+      allow delete: if isAdmin();
+    }
+    
+    // EVENTS
+    match /events/{eventId} {
+      // Everyone can read events
+      allow read: if true;
+      
+      // Only admins can create, update, delete
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // SETTINGS
+    match /settings/{settingId} {
+      // Admins can read and write
+      allow read, write: if isAdmin();
+    }
+    
+    // LEADERBOARD
+    match /leaderboard/{entryId} {
+      // Everyone can read leaderboard
+      allow read: if true;
+      
+      // Authenticated users can create entries
+      allow create: if isAuthenticated();
+      
+      // Only admins can update/delete
+      allow update, delete: if isAdmin();
+    }
+  }
+}
